@@ -2,7 +2,7 @@
 
 NovaMart is a retail data engineering project that moves store and online order data from a transactional MySQL database into a warehouse for reporting. Its first release covers sales and customer analytics. The pipeline uses reproducible synthetic data, object-oriented Python ETL, and MySQL SQL reports.
 
-**Project status** · Repository setup is in progress. The configuration template is available. The schemas, generator, ETL, and reports are planned, and the commands below document their intended entry points. Follow the [execution plan](EXECUTION_PLAN.md) for current progress and verification evidence.
+**Project status** · Repository setup is in progress. The configuration template is available. The schemas, generator, ETL, and reports are planned, and the commands below document their intended entry points.
 
 ## Architecture
 
@@ -119,7 +119,6 @@ src/
 .env.example
 .gitignore
 requirements.txt
-EXECUTION_PLAN.md
 README.md
 ```
 
