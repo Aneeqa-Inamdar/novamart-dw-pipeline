@@ -9,7 +9,7 @@ flowchart LR
     A["Seeded synthetic retail data"] --> B["novamart_oltp<br/>Normalized MySQL source"]
     B --> C["Python ETL<br/>Clean, deduplicate, map keys"]
     C --> D["novamart_dw<br/>Sales star schema"]
-    D --> E["MySQL Workbench<br/>Analytical reports"]
+    D --> E["Analytical SQL<br/>Workbench and browser dashboard"]
 ```
 
 The source models customers, categories, products, stores, orders, and order items. The warehouse stores **one fact row per source order item**, linked to Date, Customer, Product, and Store dimensions. The fact also retains the source order ID so reports can count distinct orders and calculate average order value correctly.
@@ -32,6 +32,18 @@ Run [03_analytics_queries.sql](sql/03_analytics_queries.sql) in MySQL Workbench 
 Revenue is the sum of each line's quantity times its unit price, less the discount applied to that line. Order volume counts distinct order IDs. Average order value divides revenue by that order count.
 
 **Reporting currency** · All prices, discounts, revenue, and spending are in Indian rupees (INR). The synthetic source data is denominated directly in INR.
+
+## Launch the dashboard
+
+After loading the warehouse, run this from the repository root.
+
+```powershell
+.\.venv\Scripts\python.exe -m streamlit run dashboard.py
+```
+
+Open [the local dashboard](http://127.0.0.1:8501). Use the report tabs to review revenue, filter product rankings by region and category, compare customer spending tiers, and see weekday versus weekend performance. Select **Refresh data** after rerunning ETL. Press **Ctrl+C** in the terminal to stop the app.
+
+The dashboard uses the same read-only SQL as the Workbench reports. For a client demo, use the seeded synthetic data.
 
 ## Local setup
 
@@ -127,6 +139,7 @@ src/
   dimension_etl.py        Dimension cleaning and loading
   fact_etl.py             Sales transformations and loading
   main.py                 Pipeline entry point
+dashboard.py              Client-facing sales dashboard
 .env.example
 .gitignore
 requirements.txt
