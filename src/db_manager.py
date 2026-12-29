@@ -35,11 +35,11 @@ class DatabaseManager:
             raise DatabaseConnectionError(f"Could not connect to MySQL ({error.errno}).") from error
 
     @contextmanager
-    def transaction(self):
+    def transaction(self, *, readonly=False):
         try:
             connection = self._pool.get_connection()
             try:
-                connection.start_transaction()
+                connection.start_transaction(readonly=readonly)
                 with connection.cursor() as cursor:
                     yield cursor
                 connection.commit()
