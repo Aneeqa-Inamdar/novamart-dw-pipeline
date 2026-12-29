@@ -1,6 +1,6 @@
 # NovaMart Retail Sales and Inventory Data Warehouse
 
-NovaMart is a retail data engineering project that moves store and online order data from a transactional MySQL database into a warehouse for reporting. Its first release covers sales and customer analytics. The pipeline uses reproducible synthetic data, object-oriented Python ETL, and MySQL SQL reports.
+NovaMart brings store and online sales into a dedicated reporting database. Retail operations teams can use it to track revenue growth, compare regional product performance, segment customers by spending, and see how weekend demand differs from weekdays. The development setup uses reproducible synthetic data.
 
 ## Architecture
 
@@ -24,6 +24,8 @@ The generator targets 1,000 orders over 18 months and 1,500–3,000 order items.
 | Top products by region and category | Which products rank in the top three by units sold? |
 | Customer spend tiers | Which active customers fall into the Gold, Silver, and Bronze spending tiers? |
 | Weekend vs. weekday | How do order count, units sold, and average order value compare? |
+
+Revenue is the sum of each line's quantity times its unit price, less the discount applied to that line. Order volume counts distinct order IDs. Average order value divides revenue by that order count.
 
 ## Local setup
 
@@ -77,11 +79,11 @@ The commands use the virtual environment's Python directly, so PowerShell activa
 
    Expect 1,000 orders and 2,400 order items. The generator stops if any source table already contains data.
 
-### 5. Run the warehouse pipeline once available
+### 5. Create the warehouse and run the pipeline
 
-1. Execute `sql/olap/02_dw_schema.sql` to create `novamart_dw`.
-2. From the repository root, run `.\.venv\Scripts\python.exe -m src.main`.
-3. Execute the reports in `sql/olap/03_analytics_queries.sql` against `novamart_dw`.
+1. Execute [the warehouse schema script](sql/olap/02_dw_schema.sql) once to create `novamart_dw`.
+2. Once the ETL is available, run `.\.venv\Scripts\python.exe -m src.main` from the repository root to load the warehouse.
+3. Once the report script is available, execute `sql/olap/03_analytics_queries.sql` against `novamart_dw`.
 
 ### 6. Verify the run
 
@@ -112,7 +114,7 @@ sql/
     01_oltp_schema.sql    Create the operational database
     verify_oltp.sql       Show its tables and constraints
   olap/
-    02_dw_schema.sql      Create the warehouse (planned)
+    02_dw_schema.sql      Create the warehouse
     03_analytics_queries.sql  Run the business reports (planned)
 src/
   __init__.py
