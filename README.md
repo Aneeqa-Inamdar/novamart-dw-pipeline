@@ -2,7 +2,7 @@
 
 NovaMart is a retail data engineering project that moves store and online order data from a transactional MySQL database into a warehouse for reporting. Its first release covers sales and customer analytics. The pipeline uses reproducible synthetic data, object-oriented Python ETL, and MySQL SQL reports.
 
-**Project status** · Repository setup is in progress. The configuration template is available. The schemas, generator, ETL, and reports are planned, and the commands below document their intended entry points.
+**Project status** · The operational schema has been created in MySQL Workbench. The warehouse, data generator, ETL, and reports are planned. The setup below lists their intended entry points.
 
 ## Architecture
 
@@ -70,8 +70,8 @@ The commands use the virtual environment's Python directly, so PowerShell activa
 
 ### 4. Build the schemas and run the pipeline once the implementation is available
 
-1. Open `sql/01_oltp_schema.sql` in MySQL Workbench and execute it to create `novamart_oltp`.
-2. Execute `sql/02_dw_schema.sql` to create `novamart_dw`.
+1. Open [the OLTP schema script](sql/oltp/01_oltp_schema.sql) in MySQL Workbench and execute it once to create `novamart_oltp`. If it already exists, run [the read-only OLTP verification script](sql/oltp/verify_oltp.sql) instead.
+2. Execute `sql/olap/02_dw_schema.sql` to create `novamart_dw` once the warehouse script is available.
 3. From the repository root, generate the source data and run the ETL in that order.
 
    ```powershell
@@ -79,7 +79,7 @@ The commands use the virtual environment's Python directly, so PowerShell activa
    .\.venv\Scripts\python.exe -m src.main
    ```
 
-4. Open `sql/03_analytics_queries.sql` in Workbench. Execute each report against `novamart_dw`.
+4. Open `sql/olap/03_analytics_queries.sql` in Workbench. Execute each report against `novamart_dw`.
 
 ### 5. Verify the run
 
@@ -106,9 +106,12 @@ docs/
 scripts/
   generate_data.py        Reproducible synthetic data
 sql/
-  01_oltp_schema.sql      Operational schema
-  02_dw_schema.sql        Warehouse schema
-  03_analytics_queries.sql
+  oltp/
+    01_oltp_schema.sql    Create the operational database
+    verify_oltp.sql       Show its tables and constraints
+  olap/
+    02_dw_schema.sql      Create the warehouse (planned)
+    03_analytics_queries.sql  Run the business reports (planned)
 src/
   __init__.py
   db_manager.py           Connections and transactions
