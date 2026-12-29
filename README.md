@@ -29,6 +29,8 @@ The generator targets 1,000 orders over 18 months and 1,500–3,000 order items.
 
 Revenue is the sum of each line's quantity times its unit price, less the discount applied to that line. Order volume counts distinct order IDs. Average order value divides revenue by that order count.
 
+**Reporting currency** · All prices, discounts, revenue, and spending are in Indian rupees (INR). The synthetic source data is denominated directly in INR.
+
 ## Local setup
 
 ### 1. Clone the repository

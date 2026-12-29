@@ -49,7 +49,7 @@ def main():
         logging.error("ETL failed elapsed=%.3fs: %s", perf_counter() - started, error)
         return 1
     logging.info(
-        "ETL committed and reconciled loaded_lines=%d orders=%d revenue=%.2f elapsed=%.3fs",
+        "ETL committed and reconciled loaded_lines=%d orders=%d revenue_inr=%.2f elapsed=%.3fs",
         lines, orders, revenue, perf_counter() - started,
     )
     return 0
