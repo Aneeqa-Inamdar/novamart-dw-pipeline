@@ -1,6 +1,6 @@
 # NovaMart Retail Sales and Inventory Data Warehouse
 
-NovaMart is a retail data engineering project that moves store and online order data from a transactional MySQL database into a warehouse for reporting. Its first release covers sales and customer analytics. The pipeline uses reproducible synthetic data, object-oriented Python ETL, and MySQL SQL reports.
+NovaMart brings store and online sales into a dedicated reporting database. Retail operations teams can use it to track revenue growth, compare regional product performance, segment customers by spending, and see how weekend demand differs from weekdays. The development setup uses reproducible synthetic data.
 
 ## Architecture
 
@@ -14,22 +14,30 @@ flowchart LR
 
 The source models customers, categories, products, stores, orders, and order items. The warehouse stores **one fact row per source order item**, linked to Date, Customer, Product, and Store dimensions. The fact also retains the source order ID so reports can count distinct orders and calculate average order value correctly.
 
+View the [operational EER diagram](docs/oltp_eer_diagram.png) and the [warehouse star schema](docs/dw_star_schema.png) for the two database models.
+
 The generator targets 1,000 orders over 18 months and 1,500–3,000 order items. It injects missing emails, duplicate customers, inconsistent names, and negative discounts to exercise the cleaning rules. The initial design uses customer SCD Type 1 to update tracked attributes while preserving warehouse keys.
 
 ## Reports
+
+Run [03_analytics_queries.sql](sql/03_analytics_queries.sql) in MySQL Workbench after the ETL load. The four result grids appear in the order below.
 
 | Report | Business question |
 | --- | --- |
 | Monthly revenue growth | How did total revenue change from the previous calendar month? |
 | Top products by region and category | Which products rank in the top three by units sold? |
-| Customer spend tiers | Which active customers fall into the Gold, Silver, and Bronze spending tiers? |
+| Customer spend tiers | Which customers with orders spent at least ₹40,000 (Gold), ₹20,000 to below ₹40,000 (Silver), or less than ₹20,000 (Bronze)? |
 | Weekend vs. weekday | How do order count, units sold, and average order value compare? |
+
+Revenue is the sum of each line's quantity times its unit price, less the discount applied to that line. Order volume counts distinct order IDs. Average order value divides revenue by that order count.
+
+**Reporting currency** · All prices, discounts, revenue, and spending are in Indian rupees (INR). The synthetic source data is denominated directly in INR.
 
 ## Local setup
 
 ### 1. Clone the repository
 
-Install Git, Python 3, MySQL Server 8.0, and MySQL Workbench. Use the Python version documented once dependency verification is complete.
+Install Git, Python 3.14, MySQL Server 8.0, and MySQL Workbench. The source generator was checked with Python 3.14.7 and the pinned dependencies.
 
 On the GitHub repository page, select **Code** and copy the HTTPS clone URL. In PowerShell, replace the placeholder with that URL.
 
@@ -57,7 +65,7 @@ Copy-Item .env.example .env
 
 Use an account with permissions to read the source, seed its tables, and read and write the warehouse. Run the schema scripts with an account authorized to create databases and tables. Keep credentials in the ignored `.env` file and share the placeholder template through Git.
 
-### 3. Install dependencies once requirements.txt is available
+### 3. Install dependencies
 
 ```powershell
 python -m venv .venv
@@ -66,23 +74,27 @@ python -m venv .venv
 
 The commands use the virtual environment's Python directly, so PowerShell activation is optional.
 
-### 4. Build the schemas and run the pipeline once the implementation is available
+### 4. Create and seed the operational database
 
-1. Open [the OLTP schema script](sql/oltp/01_oltp_schema.sql) in MySQL Workbench and execute it once to create `novamart_oltp`. If it already exists, run [the read-only OLTP verification script](sql/oltp/verify_oltp.sql) instead.
-2. Execute `sql/olap/02_dw_schema.sql` to create `novamart_dw` once the warehouse script is available.
-3. From the repository root, generate the source data and run the ETL in that order.
+1. Open [the OLTP schema script](sql/01_oltp_schema.sql) in MySQL Workbench and execute it once to create `novamart_oltp`. If it already exists, run [the read-only OLTP verification script](sql/verify_oltp.sql) instead.
+2. From the repository root, generate the source data.
 
    ```powershell
    .\.venv\Scripts\python.exe scripts/generate_data.py
-   .\.venv\Scripts\python.exe -m src.main
    ```
 
-4. Open `sql/olap/03_analytics_queries.sql` in Workbench. Execute each report against `novamart_dw`.
+   Expect 1,000 orders and 2,400 order items. The generator stops if any source table already contains data.
 
-### 5. Verify the run
+### 5. Create the warehouse and run the pipeline
+
+1. Execute [the warehouse schema script](sql/02_dw_schema.sql) once to create `novamart_dw`.
+2. Run `.\.venv\Scripts\python.exe -m src.main` from the repository root to load the warehouse.
+3. Execute [the four business reports](sql/03_analytics_queries.sql) in Workbench.
+
+### 6. Verify the run
 
 - Confirm that the source has 1,000 orders, 1,500–3,000 order items, and examples of all four anomaly types.
-- Check the ETL log for rows extracted, cleaned, and loaded, plus errors and runtime.
+- Check `novamart_etl.log` for rows extracted, cleaned, and committed, plus errors and runtime.
 - Reconcile warehouse fact rows with accepted source order items. On an unchanged source, rerunning only the ETL should preserve fact counts and revenue totals.
 - Check that all four reports return results. For the weekend report, verify manually that a two-line order counts as one order.
 
@@ -104,12 +116,10 @@ docs/
 scripts/
   generate_data.py        Reproducible synthetic data
 sql/
-  oltp/
-    01_oltp_schema.sql    Create the operational database
-    verify_oltp.sql       Show its tables and constraints
-  olap/
-    02_dw_schema.sql      Create the warehouse (planned)
-    03_analytics_queries.sql  Run the business reports (planned)
+  01_oltp_schema.sql       Create the operational database
+  02_dw_schema.sql         Create the analytical warehouse
+  03_analytics_queries.sql Run the four business reports
+  verify_oltp.sql          Inspect the live source tables and constraints
 src/
   __init__.py
   db_manager.py           Connections and transactions
