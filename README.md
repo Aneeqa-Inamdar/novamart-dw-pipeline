@@ -14,6 +14,8 @@ flowchart LR
 
 The source models customers, categories, products, stores, orders, and order items. The warehouse stores **one fact row per source order item**, linked to Date, Customer, Product, and Store dimensions. The fact also retains the source order ID so reports can count distinct orders and calculate average order value correctly.
 
+View the [operational EER diagram](docs/oltp_eer_diagram.png) and the [warehouse star schema](docs/dw_star_schema.png) for the two database models.
+
 The generator targets 1,000 orders over 18 months and 1,500–3,000 order items. It injects missing emails, duplicate customers, inconsistent names, and negative discounts to exercise the cleaning rules. The initial design uses customer SCD Type 1 to update tracked attributes while preserving warehouse keys.
 
 ## Reports
@@ -82,13 +84,13 @@ The commands use the virtual environment's Python directly, so PowerShell activa
 ### 5. Create the warehouse and run the pipeline
 
 1. Execute [the warehouse schema script](sql/olap/02_dw_schema.sql) once to create `novamart_dw`.
-2. Once the ETL is available, run `.\.venv\Scripts\python.exe -m src.main` from the repository root to load the warehouse.
+2. Run `.\.venv\Scripts\python.exe -m src.main` from the repository root to load the warehouse.
 3. Once the report script is available, execute `sql/olap/03_analytics_queries.sql` against `novamart_dw`.
 
 ### 6. Verify the run
 
 - Confirm that the source has 1,000 orders, 1,500–3,000 order items, and examples of all four anomaly types.
-- Check the ETL log for rows extracted, cleaned, and loaded, plus errors and runtime.
+- Check `novamart_etl.log` for rows extracted, cleaned, and committed, plus errors and runtime.
 - Reconcile warehouse fact rows with accepted source order items. On an unchanged source, rerunning only the ETL should preserve fact counts and revenue totals.
 - Check that all four reports return results. For the weekend report, verify manually that a two-line order counts as one order.
 
