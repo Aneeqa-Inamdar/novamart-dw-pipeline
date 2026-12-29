@@ -1,4 +1,4 @@
-"""Insert the reproducible NovaMart fixture into an empty operational schema."""
+"""Insert reproducible NovaMart sales with INR amounts into the empty source schema."""
 
 import os
 import random
