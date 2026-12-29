@@ -74,7 +74,7 @@ The commands use the virtual environment's Python directly, so PowerShell activa
 
 ### 4. Create and seed the operational database
 
-1. Open [the OLTP schema script](sql/oltp/01_oltp_schema.sql) in MySQL Workbench and execute it once to create `novamart_oltp`. If it already exists, run [the read-only OLTP verification script](sql/oltp/verify_oltp.sql) instead.
+1. Open [the OLTP schema script](sql/01_oltp_schema.sql) in MySQL Workbench and execute it once to create `novamart_oltp`. If it already exists, run [the read-only OLTP verification script](sql/verify_oltp.sql) instead.
 2. From the repository root, generate the source data.
 
    ```powershell
@@ -85,9 +85,9 @@ The commands use the virtual environment's Python directly, so PowerShell activa
 
 ### 5. Create the warehouse and run the pipeline
 
-1. Execute [the warehouse schema script](sql/olap/02_dw_schema.sql) once to create `novamart_dw`.
+1. Execute [the warehouse schema script](sql/02_dw_schema.sql) once to create `novamart_dw`.
 2. Run `.\.venv\Scripts\python.exe -m src.main` from the repository root to load the warehouse.
-3. Once the report script is available, execute `sql/olap/03_analytics_queries.sql` against `novamart_dw`.
+3. Once the report script is available, execute `sql/03_analytics_queries.sql` against `novamart_dw`.
 
 ### 6. Verify the run
 
@@ -114,12 +114,10 @@ docs/
 scripts/
   generate_data.py        Reproducible synthetic data
 sql/
-  oltp/
-    01_oltp_schema.sql    Create the operational database
-    verify_oltp.sql       Show its tables and constraints
-  olap/
-    02_dw_schema.sql      Create the warehouse
-    03_analytics_queries.sql  Run the business reports (planned)
+  01_oltp_schema.sql       Create the operational database
+  02_dw_schema.sql         Create the analytical warehouse
+  03_analytics_queries.sql Run the four business reports (planned)
+  verify_oltp.sql          Inspect the live source tables and constraints
 src/
   __init__.py
   db_manager.py           Connections and transactions
