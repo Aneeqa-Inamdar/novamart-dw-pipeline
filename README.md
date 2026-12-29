@@ -29,7 +29,7 @@ The generator targets 1,000 orders over 18 months and 1,500–3,000 order items.
 
 ### 1. Clone the repository
 
-Install Git, Python 3, MySQL Server 8.0, and MySQL Workbench. Use the Python version documented once dependency verification is complete.
+Install Git, Python 3.14, MySQL Server 8.0, and MySQL Workbench. The source generator was checked with Python 3.14.7 and the pinned dependencies.
 
 On the GitHub repository page, select **Code** and copy the HTTPS clone URL. In PowerShell, replace the placeholder with that URL.
 
@@ -57,7 +57,7 @@ Copy-Item .env.example .env
 
 Use an account with permissions to read the source, seed its tables, and read and write the warehouse. Run the schema scripts with an account authorized to create databases and tables. Keep credentials in the ignored `.env` file and share the placeholder template through Git.
 
-### 3. Install dependencies once requirements.txt is available
+### 3. Install dependencies
 
 ```powershell
 python -m venv .venv
@@ -66,20 +66,24 @@ python -m venv .venv
 
 The commands use the virtual environment's Python directly, so PowerShell activation is optional.
 
-### 4. Build the schemas and run the pipeline once the implementation is available
+### 4. Create and seed the operational database
 
 1. Open [the OLTP schema script](sql/oltp/01_oltp_schema.sql) in MySQL Workbench and execute it once to create `novamart_oltp`. If it already exists, run [the read-only OLTP verification script](sql/oltp/verify_oltp.sql) instead.
-2. Execute `sql/olap/02_dw_schema.sql` to create `novamart_dw` once the warehouse script is available.
-3. From the repository root, generate the source data and run the ETL in that order.
+2. From the repository root, generate the source data.
 
    ```powershell
    .\.venv\Scripts\python.exe scripts/generate_data.py
-   .\.venv\Scripts\python.exe -m src.main
    ```
 
-4. Open `sql/olap/03_analytics_queries.sql` in Workbench. Execute each report against `novamart_dw`.
+   Expect 1,000 orders and 2,400 order items. The generator stops if any source table already contains data.
 
-### 5. Verify the run
+### 5. Run the warehouse pipeline once available
+
+1. Execute `sql/olap/02_dw_schema.sql` to create `novamart_dw`.
+2. From the repository root, run `.\.venv\Scripts\python.exe -m src.main`.
+3. Execute the reports in `sql/olap/03_analytics_queries.sql` against `novamart_dw`.
+
+### 6. Verify the run
 
 - Confirm that the source has 1,000 orders, 1,500–3,000 order items, and examples of all four anomaly types.
 - Check the ETL log for rows extracted, cleaned, and loaded, plus errors and runtime.
