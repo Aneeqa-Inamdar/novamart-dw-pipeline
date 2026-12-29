@@ -20,11 +20,13 @@ The generator targets 1,000 orders over 18 months and 1,500–3,000 order items.
 
 ## Reports
 
+Run [03_analytics_queries.sql](sql/03_analytics_queries.sql) in MySQL Workbench after the ETL load. The four result grids appear in the order below.
+
 | Report | Business question |
 | --- | --- |
 | Monthly revenue growth | How did total revenue change from the previous calendar month? |
 | Top products by region and category | Which products rank in the top three by units sold? |
-| Customer spend tiers | Which active customers fall into the Gold, Silver, and Bronze spending tiers? |
+| Customer spend tiers | Which customers with orders spent at least ₹40,000 (Gold), ₹20,000 to below ₹40,000 (Silver), or less than ₹20,000 (Bronze)? |
 | Weekend vs. weekday | How do order count, units sold, and average order value compare? |
 
 Revenue is the sum of each line's quantity times its unit price, less the discount applied to that line. Order volume counts distinct order IDs. Average order value divides revenue by that order count.
@@ -87,7 +89,7 @@ The commands use the virtual environment's Python directly, so PowerShell activa
 
 1. Execute [the warehouse schema script](sql/02_dw_schema.sql) once to create `novamart_dw`.
 2. Run `.\.venv\Scripts\python.exe -m src.main` from the repository root to load the warehouse.
-3. Once the report script is available, execute `sql/03_analytics_queries.sql` against `novamart_dw`.
+3. Execute [the four business reports](sql/03_analytics_queries.sql) in Workbench.
 
 ### 6. Verify the run
 
@@ -116,7 +118,7 @@ scripts/
 sql/
   01_oltp_schema.sql       Create the operational database
   02_dw_schema.sql         Create the analytical warehouse
-  03_analytics_queries.sql Run the four business reports (planned)
+  03_analytics_queries.sql Run the four business reports
   verify_oltp.sql          Inspect the live source tables and constraints
 src/
   __init__.py
