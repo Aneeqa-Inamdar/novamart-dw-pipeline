@@ -67,7 +67,7 @@ CREATE TABLE dim_store (
 ) ENGINE = InnoDB;
 
 -- One row per source order item. Source order ID supports order counts and AOV.
--- Prices, discounts, and revenue are all denominated in Indian rupees (INR).
+-- Synthetic prices, discounts, and revenue are displayed as dollars.
 -- The discount is a line total. Unit price is not an additive measure.
 CREATE TABLE fact_sales (
     sales_key BIGINT NOT NULL AUTO_INCREMENT,

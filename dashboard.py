@@ -38,13 +38,8 @@ def load_sales():
     return frame, last_load[0] if last_load else None
 
 
-def rupees(amount):
-    whole, fraction = f"{abs(amount):.2f}".split(".")
-    head, tail = whole[:-3], whole[-3:]
-    while head:
-        tail = f"{head[-2:]},{tail}"
-        head = head[:-2]
-    return f"{'-' if amount < 0 else ''}₹{tail}.{fraction}"
+def dollars(amount):
+    return f"{'-' if amount < 0 else ''}${abs(amount):,.2f}"
 
 
 def totals(frame):
@@ -60,10 +55,10 @@ def ranked_bars(frame, field, title, limit=10):
     data = frame.groupby(field, as_index=False)["revenue"].sum().nlargest(limit, "revenue")
     st.subheader(title)
     chart = alt.Chart(data).mark_bar(color=TEAL, cornerRadiusEnd=3).encode(
-        x=alt.X("revenue:Q", title="Revenue (₹)"),
+        x=alt.X("revenue:Q", title="Revenue ($)"),
         y=alt.Y(f"{field}:N", sort="-x", title=None),
         tooltip=[alt.Tooltip(f"{field}:N", title="Name"),
-                 alt.Tooltip("revenue:Q", title="Revenue (₹)", format=",.0f")],
+                 alt.Tooltip("revenue:Q", title="Revenue ($)", format=",.0f")],
     )
     st.altair_chart(chart, width="stretch")
 
@@ -125,7 +120,7 @@ def main():
             f"is the leading category."
         )
     labels = ("Net revenue", "Orders", "Units sold", "Average order value")
-    values = (rupees(current[0]), f"{current[1]:,}", f"{current[2]:,.0f}", rupees(current[3]))
+    values = (dollars(current[0]), f"{current[1]:,}", f"{current[2]:,.0f}", dollars(current[3]))
     for box, label, value, a, b in zip(st.columns(4), labels, values, current, before):
         box.metric(label, value, change(a, b, f"vs {comparison.lower()}"), border=True)
 
@@ -141,9 +136,9 @@ def main():
         st.altair_chart(
             alt.Chart(trend).mark_line(color=TEAL, strokeWidth=3, point=True).encode(
                 x=alt.X("yearmonth(month):T", title=None),
-                y=alt.Y("revenue:Q", title="Revenue (₹)"),
+                y=alt.Y("revenue:Q", title="Revenue ($)"),
                 tooltip=[alt.Tooltip("yearmonth(month):T", title="Month"),
-                         alt.Tooltip("revenue:Q", title="Revenue (₹)", format=",.0f")],
+                         alt.Tooltip("revenue:Q", title="Revenue ($)", format=",.0f")],
             ), width="stretch")
         left, right = st.columns(2)
         with left:
@@ -179,7 +174,7 @@ def main():
         table = now.groupby(["customer_key", "customer"]).agg(
             orders=("order_id", "nunique"), spend=("revenue", "sum")).reset_index()
         table["tier"] = table["customer_key"].map(lifetime).map(
-            lambda v: "Gold" if v >= 40000 else "Silver" if v >= 20000 else "Bronze")
+            lambda v: "Gold" if v >= 330000 else "Silver" if v >= 190000 else "Bronze")
         counts = table["tier"].value_counts()
         for box, tier in zip(st.columns(3), ("Gold", "Silver", "Bronze")):
             box.metric(f"{tier} customers", int(counts.get(tier, 0)), border=True)
@@ -187,7 +182,7 @@ def main():
             table.sort_values("spend", ascending=False)[["customer", "tier", "orders", "spend"]],
             hide_index=True, width="stretch",
             column_config={"customer": "Customer ID", "tier": "Tier", "orders": "Orders",
-                           "spend": st.column_config.NumberColumn("Spend (₹)", format="%.2f")},
+                           "spend": st.column_config.NumberColumn("Spend ($)", format="%.2f")},
         )
 
 

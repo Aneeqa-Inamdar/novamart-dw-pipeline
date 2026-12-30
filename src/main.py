@@ -80,7 +80,7 @@ def main():
         return 1
     logging.info(
         "ETL committed and reconciled extracted=%d cleaned=%d rejected=%d removed=%d "
-        "loaded_lines=%d errors=0 orders=%d revenue_inr=%.2f elapsed=%.3fs",
+        "loaded_lines=%d errors=0 orders=%d revenue_usd=%.2f elapsed=%.3fs",
         extracted, cleaned, rejected, removed, lines, orders, revenue, perf_counter() - started,
     )
     return 0

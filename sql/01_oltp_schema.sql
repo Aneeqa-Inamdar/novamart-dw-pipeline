@@ -1,6 +1,6 @@
 -- Phase 1 | Operational database (OLTP)
 -- Creates the six source tables that store NovaMart orders and catalog data.
--- All monetary amounts are denominated in Indian rupees (INR).
+-- Synthetic monetary amounts are displayed as dollars.
 -- Run once on a server where novamart_oltp does not already exist.
 -- After creation, run verify_oltp.sql to inspect the tables and constraints.
 CREATE DATABASE novamart_oltp

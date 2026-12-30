@@ -26,12 +26,12 @@ Run [03_analytics_queries.sql](sql/03_analytics_queries.sql) in MySQL Workbench 
 | --- | --- |
 | Monthly revenue growth | How did total revenue change from the previous calendar month? |
 | Top products by region and category | Which products rank in the top three by units sold? |
-| Customer spend tiers | Which customers with orders spent at least ₹40,000 (Gold), ₹20,000 to below ₹40,000 (Silver), or less than ₹20,000 (Bronze)? |
+| Customer spend tiers | Which customers with orders spent at least $330,000 (Gold), $190,000 to below $330,000 (Silver), or less than $190,000 (Bronze)? |
 | Weekend vs. weekday | How do order count, units sold, and average order value compare? |
 
 Net revenue is the sum of placed order lines after discounts. Cancelled and fully returned orders are excluded along with their units and order counts. Order volume counts distinct order IDs. Average order value divides net revenue by that count.
 
-**Reporting currency** · All prices, discounts, revenue, and spending are in Indian rupees (INR). The synthetic source data is denominated directly in INR.
+**Reporting currency** · The dashboard displays synthetic monetary amounts with the dollar ($) symbol. The fixture amounts are unchanged.
 
 ## Launch the dashboard
 
