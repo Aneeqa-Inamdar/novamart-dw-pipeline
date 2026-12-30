@@ -1,0 +1,10 @@
+.git
+.env
+.env.*
+.venv
+venv
+**/__pycache__
+*.log
+EXECUTION_PLAN.md
+*.mwb
+*.mwb.bak

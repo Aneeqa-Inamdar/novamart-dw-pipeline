@@ -14,9 +14,11 @@ class DatabaseConnectionError(RuntimeError):
 
 
 class DatabaseManager:
-    def __init__(self):
+    def __init__(self, *, reporting=False):
         load_dotenv(Path(__file__).resolve().parents[1] / ".env")
-        user = os.getenv("DB_USER")
+        reporting_user = os.getenv("DASHBOARD_DB_USER") if reporting else None
+        user = reporting_user or os.getenv("DB_USER")
+        password_key = "DASHBOARD_DB_PASSWORD" if reporting_user else "DB_PASSWORD"
         if not user:
             raise DatabaseConnectionError("Set DB_USER in the project .env file.")
         try:
@@ -25,7 +27,7 @@ class DatabaseManager:
                 host=os.getenv("DB_HOST", "127.0.0.1"),
                 port=int(os.getenv("DB_PORT", "3306")),
                 user=user,
-                password=os.getenv("DB_PASSWORD", ""),
+                password=os.getenv(password_key, ""),
                 connection_timeout=5,
                 autocommit=False,
             )
