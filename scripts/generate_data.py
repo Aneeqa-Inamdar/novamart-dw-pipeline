@@ -1,4 +1,4 @@
-"""Insert reproducible NovaMart sales with INR amounts into the empty source schema."""
+"""Insert reproducible NovaMart sales into the empty source schema."""
 
 import argparse
 import os
