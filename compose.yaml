@@ -27,5 +27,10 @@ services:
     command: ["python", "-m", "scripts.run_demo"]
     ports:
       - "127.0.0.1:8502:8501"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8501/_stcore/health', timeout=3).close()"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
 volumes:
   mysql-data:
