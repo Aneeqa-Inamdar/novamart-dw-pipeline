@@ -16,7 +16,7 @@ The source models customers, categories, products, stores, orders, and order ite
 
 View the [operational EER diagram](docs/oltp_eer_diagram.png) and the [warehouse star schema](docs/dw_star_schema.png) for the two database models.
 
-The generator targets 1,000 orders over 18 months and 1,500–3,000 order items. It injects missing emails, duplicate customers, inconsistent names, and negative discounts to exercise the cleaning rules. The initial design uses customer SCD Type 1 to update tracked attributes while preserving warehouse keys.
+The generator creates 1,000 orders and 2,400 order items over 24 months, ending at the last full month by default. It uses Indian customer names, real cities grouped by region, category-specific price bands, and modest festive-season and weekend demand. It injects missing emails, duplicate customers, inconsistent names, and negative discounts to exercise the cleaning rules. Customer SCD Type 1 updates tracked attributes while preserving warehouse keys.
 
 ## Reports
 
@@ -29,7 +29,7 @@ Run [03_analytics_queries.sql](sql/03_analytics_queries.sql) in MySQL Workbench 
 | Customer spend tiers | Which customers with orders spent at least ₹40,000 (Gold), ₹20,000 to below ₹40,000 (Silver), or less than ₹20,000 (Bronze)? |
 | Weekend vs. weekday | How do order count, units sold, and average order value compare? |
 
-Revenue is the sum of each line's quantity times its unit price, less the discount applied to that line. Order volume counts distinct order IDs. Average order value divides revenue by that order count.
+Net revenue is the sum of placed order lines after discounts. Cancelled and fully returned orders are excluded along with their units and order counts. Order volume counts distinct order IDs. Average order value divides net revenue by that count.
 
 **Reporting currency** · All prices, discounts, revenue, and spending are in Indian rupees (INR). The synthetic source data is denominated directly in INR.
 
@@ -41,9 +41,15 @@ After loading the warehouse, run this from the repository root.
 .\.venv\Scripts\python.exe -m streamlit run dashboard.py
 ```
 
-Open [the local dashboard](http://127.0.0.1:8501). Use the report tabs to review revenue, filter product rankings by region and category, compare customer spending tiers, and see weekday versus weekend performance. Select **Refresh data** after rerunning ETL. Press **Ctrl+C** in the terminal to stop the app.
+Open [the local dashboard](http://127.0.0.1:8501). Use the sidebar to filter by month, region, store type, and product category. Explore revenue, products and stores, customer tiers, and average weekday versus weekend orders. Select **Refresh data** after rerunning ETL. Press **Ctrl+C** in the terminal to stop the app.
 
-The dashboard uses the same read-only SQL as the Workbench reports. For a client demo, use the seeded synthetic data.
+The dashboard uses a read-only transaction against the same warehouse as the Workbench reports. Customer views show IDs and spending tiers. For a client demo, use the seeded synthetic data.
+
+### Run an isolated demo with Docker Compose
+
+From the repository root, run `docker compose up --build` and open [the Compose dashboard](http://127.0.0.1:8502). Compose initializes a separate MySQL database, seeds and loads it, then starts the dashboard. The database port stays inside the Compose network. The app uses separate demo ETL and read-only reporting accounts.
+
+Run `docker compose down` to stop it while keeping the demo data. The bundled passwords are for this local demo environment.
 
 ## Local setup
 
@@ -95,7 +101,7 @@ The commands use the virtual environment's Python directly, so PowerShell activa
    .\.venv\Scripts\python.exe scripts/generate_data.py
    ```
 
-   Expect 1,000 orders and 2,400 order items. The generator stops if any source table already contains data.
+   Expect 1,000 orders and 2,400 order items. The generator stops if any source table already contains data. To reproduce a fixed fixture across different months, pass `--end-month 2026-11`.
 
 ### 5. Create the warehouse and run the pipeline
 
@@ -103,11 +109,13 @@ The commands use the virtual environment's Python directly, so PowerShell activa
 2. Run `.\.venv\Scripts\python.exe -m src.main` from the repository root to load the warehouse.
 3. Execute [the four business reports](sql/03_analytics_queries.sql) in Workbench.
 
+For an installation created before order statuses and ETL auditing were added, run [the one-time upgrade](sql/04_upgrade_sales_lifecycle.sql) before rerunning ETL. Fresh installations already include these changes. The existing orders will be marked placed. Use the isolated Compose demo or a separate empty MySQL instance to preview the newer 24-month dataset.
+
 ### 6. Verify the run
 
 - Confirm that the source has 1,000 orders, 1,500–3,000 order items, and examples of all four anomaly types.
 - Check `novamart_etl.log` for rows extracted, cleaned, and committed, plus errors and runtime.
-- Reconcile warehouse fact rows with accepted source order items. On an unchanged source, rerunning only the ETL should preserve fact counts and revenue totals.
+- Reconcile warehouse fact rows with accepted order items from placed orders. The ETL removes deleted and inactive lines from the warehouse and records unacceptable lines in `novamart_dw.etl_rejects`. Rerunning against an unchanged source preserves the totals.
 - Check that all four reports return results. For the weekend report, verify manually that a two-line order counts as one order.
 
 | Symptom | What to check |
@@ -119,8 +127,6 @@ The commands use the virtual environment's Python directly, so PowerShell activa
 
 ## Repository layout
 
-The following layout includes planned files as well as the current setup files.
-
 ```text
 docs/
   oltp_eer_diagram.png     Workbench operational model export
@@ -131,6 +137,7 @@ sql/
   01_oltp_schema.sql       Create the operational database
   02_dw_schema.sql         Create the analytical warehouse
   03_analytics_queries.sql Run the four business reports
+  04_upgrade_sales_lifecycle.sql  Upgrade an existing database
   verify_oltp.sql          Inspect the live source tables and constraints
 src/
   __init__.py
@@ -140,15 +147,20 @@ src/
   fact_etl.py             Sales transformations and loading
   main.py                 Pipeline entry point
 dashboard.py              Client-facing sales dashboard
+compose.yaml              Start an isolated demo
+tests/                    Transformation and full pipeline tests
 .env.example
 .gitignore
 requirements.txt
+requirements-dev.txt
 README.md
 ```
 
 ## Contributing
 
-Create a descriptive feature branch from `develop`. Open a pull request back into `develop` with the requirement covered, how you verified the change, and the results. For team work, get at least one peer approval. Release through a PR from `develop` into protected `main`.
+Run `python -m pip install -r requirements-dev.txt` followed by `python -m pytest -q` in the active project environment. The integration test is enabled by setting `NOVAMART_TEST_MYSQL=1` and pointing `DB_*` at a dedicated empty test instance. It refuses to use an instance where either NovaMart schema already exists.
+
+Open a pull request into `develop`. In the description, include **What changed**, **Why it changed**, and **How it was tested**. For team work, get at least one peer approval. Release through a PR from `develop` into protected `main`.
 
 ```powershell
 git switch develop

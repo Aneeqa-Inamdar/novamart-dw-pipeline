@@ -3,7 +3,7 @@
 import logging
 from datetime import timedelta
 
-from .base_etl import BaseETL, TransformationError
+from .base_etl import BaseETL
 
 
 def clean_name(value):
@@ -21,7 +21,7 @@ class DateETL(BaseETL):
     def transform(self, records):
         start, end = records[0]
         if start is None:
-            raise TransformationError("The operational database contains no orders.")
+            return [], 0
         # Cover the full first and last reporting months.
         start = start.replace(day=1)
         end = (end.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
@@ -116,7 +116,8 @@ class StoreETL(BaseETL):
         """)
 
     def transform(self, records):
-        rows = [(source_id, *(clean_name(value) for value in attributes))
+        rows = [(source_id, *(clean_name(value) if value is not None else None
+                              for value in attributes))
                 for source_id, *attributes in records]
         return rows, sum(original != row for original, row in zip(records, rows))
 

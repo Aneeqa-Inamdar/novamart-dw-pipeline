@@ -41,9 +41,9 @@ CREATE TABLE customers (
 CREATE TABLE stores (
     store_id INT NOT NULL AUTO_INCREMENT,
     store_name VARCHAR(120) NOT NULL,
-    city VARCHAR(100) NOT NULL,
+    city VARCHAR(100) NULL,
     region VARCHAR(10) NOT NULL,
-    manager_name VARCHAR(150) NOT NULL,
+    manager_name VARCHAR(150) NULL,
     store_type VARCHAR(20) NOT NULL,
     PRIMARY KEY (store_id),
     CONSTRAINT ck_stores_region CHECK (region IN ('North', 'South', 'East', 'West')),
@@ -56,6 +56,7 @@ CREATE TABLE orders (
     customer_id INT NOT NULL,
     store_id INT NOT NULL,
     order_date DATE NOT NULL,
+    status ENUM('placed', 'cancelled', 'returned') NOT NULL DEFAULT 'placed',
     PRIMARY KEY (order_id),
     KEY ix_orders_date (order_date),
     CONSTRAINT fk_orders_customer FOREIGN KEY (customer_id)
