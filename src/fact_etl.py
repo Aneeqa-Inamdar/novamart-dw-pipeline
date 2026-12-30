@@ -3,7 +3,9 @@
 import logging
 from decimal import Decimal
 
-from .base_etl import BaseETL, TransformationError
+import pandas as pd
+
+from .base_etl import BaseETL
 from .dimension_etl import make_date_key
 
 
@@ -13,6 +15,7 @@ class SalesETL(BaseETL):
         self.customers = customers
         self.products = products
         self.stores = stores
+        self.rejects = []
 
     def extract(self):
         return self.fetch("""
@@ -20,27 +23,30 @@ class SalesETL(BaseETL):
                    i.product_id, o.store_id, i.quantity, i.unit_price, i.discount_amount
             FROM novamart_oltp.order_items AS i
             JOIN novamart_oltp.orders AS o ON o.order_id = i.order_id
+            WHERE o.status = 'placed'
             ORDER BY i.order_item_id
         """)
 
     def transform(self, records):
         rows = []
-        corrected = 0
-        for line, order, day, customer, product, store, quantity, price, discount in records:
-            cleaned_discount = max(discount, Decimal("0.00"))
-            if cleaned_discount != discount:
-                corrected += 1
+        self.rejects = []
+        discounts = pd.Series((row[-1] for row in records), dtype=object)
+        cleaned = discounts.map(lambda value: max(value, Decimal("0.00")))
+        corrected = int(discounts.ne(cleaned).sum())
+        for record, cleaned_discount in zip(records, cleaned, strict=True):
+            line, order, day, customer, product, store, quantity, price, _ = record
             revenue = quantity * price - cleaned_discount
             if quantity <= 0 or price <= 0 or revenue < 0:
-                raise TransformationError(f"Invalid quantity, price, or discount on sales line {line}.")
+                self.rejects.append((line, "Invalid quantity, unit price, or line discount"))
+                continue
             try:
                 rows.append((
                     line, order, make_date_key(day), self.customers[customer],
                     self.products[product], self.stores[store], quantity, price,
                     cleaned_discount, revenue,
                 ))
-            except KeyError as error:
-                raise TransformationError(f"Missing dimension key on sales line {line}.") from error
+            except KeyError:
+                self.rejects.append((line, "Missing customer, product, or store dimension key"))
         logging.info("Sales quality negative_discounts_corrected=%d", corrected)
         return rows, corrected
 
@@ -51,3 +57,7 @@ class SalesETL(BaseETL):
             "discount_amount", "total_revenue",
         )
         self.upsert("fact_sales", fields, fields[1:], records)
+        self.cursor.execute("DELETE FROM novamart_dw.etl_rejects")
+        self.upsert(
+            "etl_rejects", ("source_order_item_id", "reason"), ("reason",), self.rejects,
+        )

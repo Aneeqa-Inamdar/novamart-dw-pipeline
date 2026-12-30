@@ -1,152 +1,194 @@
-"""Read-only NovaMart reporting dashboard."""
+"""NovaMart client dashboard (read-only). Run: python -m streamlit run dashboard.py"""
 
-from collections import Counter
-from pathlib import Path
-
+import altair as alt
+import pandas as pd
 import streamlit as st
 
 from src.db_manager import DatabaseConnectionError, DatabaseManager
 
+TEAL, MARIGOLD = "#0F766E", "#E8A317"
 
-REPORTS_PATH = Path(__file__).resolve().parent / "sql" / "03_analytics_queries.sql"
-TIERS = ("Gold", "Silver", "Bronze")
+SALES_SQL = """
+SELECT d.full_date, d.is_weekend, f.source_order_id AS order_id, f.customer_key,
+       c.source_customer_id AS customer, s.store_name, s.region, s.store_type,
+       p.product_name, p.category_name, f.quantity_sold AS units,
+       f.discount_amount AS discount, f.total_revenue AS revenue
+FROM novamart_dw.fact_sales f
+JOIN novamart_dw.dim_date d USING (date_key)
+JOIN novamart_dw.dim_customer c USING (customer_key)
+JOIN novamart_dw.dim_store s USING (store_key)
+JOIN novamart_dw.dim_product p USING (product_key)
+"""
 
 
-@st.cache_data(ttl=60, show_spinner="Loading reports…")
-def load_reports():
-    """Use the same SQL reports available for review in MySQL Workbench."""
-    reports = []
-    with DatabaseManager().transaction(readonly=True) as cursor:
-        cursor.execute(REPORTS_PATH.read_text(encoding="utf-8"))
-        while True:
-            if cursor.with_rows:
-                reports.append([dict(zip(cursor.column_names, row)) for row in cursor.fetchall()])
-            if not cursor.nextset():
-                break
-    if len(reports) != 4:
-        raise RuntimeError("The reporting script must return four result sets.")
-    return reports
+@st.cache_data(ttl=60, show_spinner="Loading sales…")
+def load_sales():
+    with DatabaseManager(reporting=True).transaction(readonly=True) as cursor:
+        cursor.execute(SALES_SQL)
+        frame = pd.DataFrame(cursor.fetchall(), columns=cursor.column_names)
+        cursor.execute("""
+            SELECT last_success_at_utc FROM novamart_dw.etl_run_metadata
+            WHERE pipeline_name = 'sales'
+        """)
+        last_load = cursor.fetchone()
+    frame["full_date"] = pd.to_datetime(frame["full_date"])
+    frame["month"] = frame["full_date"].dt.to_period("M")
+    for column in ("units", "discount", "revenue"):
+        frame[column] = frame[column].astype(float)
+    return frame, last_load[0] if last_load else None
 
 
 def rupees(amount):
-    whole, fraction = f"{amount:.2f}".split(".")
-    leading, tail = whole[:-3], whole[-3:]
-    while leading:
-        tail = f"{leading[-2:]},{tail}"
-        leading = leading[:-2]
-    return f"₹{tail}.{fraction}"
+    whole, fraction = f"{abs(amount):.2f}".split(".")
+    head, tail = whole[:-3], whole[-3:]
+    while head:
+        tail = f"{head[-2:]},{tail}"
+        head = head[:-2]
+    return f"{'-' if amount < 0 else ''}₹{tail}.{fraction}"
 
 
-def show_revenue(monthly):
-    st.subheader("Monthly revenue")
-    st.line_chart(
-        [{"Month": row["sales_month"], "Revenue (INR)": float(row["revenue_inr"])}
-         for row in monthly],
-        x="Month", y="Revenue (INR)", color="#137864",
+def totals(frame):
+    revenue, orders = frame["revenue"].sum(), frame["order_id"].nunique()
+    return revenue, orders, frame["units"].sum(), revenue / orders if orders else 0
+
+
+def change(now, before, comparison):
+    return f"{(now - before) / before:+.1%} {comparison}" if before else None
+
+
+def ranked_bars(frame, field, title, limit=10):
+    data = frame.groupby(field, as_index=False)["revenue"].sum().nlargest(limit, "revenue")
+    st.subheader(title)
+    chart = alt.Chart(data).mark_bar(color=TEAL, cornerRadiusEnd=3).encode(
+        x=alt.X("revenue:Q", title="Revenue (₹)"),
+        y=alt.Y(f"{field}:N", sort="-x", title=None),
+        tooltip=[alt.Tooltip(f"{field}:N", title="Name"),
+                 alt.Tooltip("revenue:Q", title="Revenue (₹)", format=",.0f")],
     )
-    with st.expander("Monthly results"):
-        st.dataframe(
-            [{"Month": row["sales_month"], "Revenue": rupees(row["revenue_inr"]),
-              "Prior month": rupees(row["prior_revenue_inr"])
-              if row["prior_revenue_inr"] is not None else "—",
-              "Month-over-month growth (%)": row["month_over_month_growth_pct"]}
-             for row in monthly],
-            hide_index=True,
-        )
-
-
-def show_products(products):
-    regions = sorted({row["region"] for row in products})
-    if not regions:
-        st.info("Product rankings will appear after sales are loaded.")
-        return
-    st.subheader("Top products")
-    region = st.selectbox("Region", regions)
-    regional_rows = [row for row in products if row["region"] == region]
-    category = st.selectbox("Category", sorted({row["category_name"] for row in regional_rows}))
-    st.caption("Ranked by units sold. Products with the same sales volume share a rank.")
-    st.dataframe(
-        [{"Rank": row["product_rank"], "Product": row["product_name"],
-          "Units sold": int(row["units_sold"]), "Revenue": rupees(row["revenue_inr"])}
-         for row in regional_rows if row["category_name"] == category],
-        hide_index=True,
-    )
-
-
-def show_customers(customers):
-    counts = Counter(row["spending_tier"] for row in customers)
-    st.subheader("Customer spending")
-    st.caption("Tiers use lifetime spending in the available sales history.")
-    st.bar_chart(
-        [{"Tier": tier, "Customers": counts[tier]} for tier in TIERS],
-        x="Tier", y="Customers", color="#137864", sort=False,
-    )
-    st.dataframe(
-        [{"Tier": tier, "Customers": counts[tier], "Lifetime spend": threshold}
-         for tier, threshold in zip(TIERS, ("₹40,000 and above", "₹20,000 to below ₹40,000",
-                                           "Below ₹20,000"))],
-        hide_index=True,
-    )
-
-
-def show_day_types(day_types):
-    st.subheader("Weekday and weekend performance")
-    st.bar_chart(
-        [{"Day type": row["day_type"], "Orders": row["orders_placed"]} for row in day_types],
-        x="Day type", y="Orders", color="#137864",
-    )
-    st.dataframe(
-        [{"Day type": row["day_type"], "Orders": row["orders_placed"],
-          "Units sold": int(row["units_sold"]), "Revenue": rupees(row["revenue_inr"]),
-          "Average order value": rupees(row["average_order_value_inr"])}
-         for row in day_types],
-        hide_index=True,
-    )
+    st.altair_chart(chart, width="stretch")
 
 
 def main():
-    st.set_page_config(page_title="NovaMart | Sales Dashboard", layout="wide")
-    title, actions = st.columns([4, 1], vertical_alignment="bottom")
-    with title:
-        st.title("NovaMart Sales Dashboard")
-    with actions:
-        if st.button("Refresh data", icon=":material/refresh:"):
-            load_reports.clear()
+    st.set_page_config(page_title="NovaMart sales", layout="wide")
     try:
-        monthly, products, customers, day_types = load_reports()
-    except (DatabaseConnectionError, OSError, RuntimeError):
-        st.error("Reports could not load. Check that MySQL is running, the connection settings "
-                 "are correct, and the warehouse schema has been created.")
+        sales, last_load = load_sales()
+    except DatabaseConnectionError:
+        st.error("Sales could not load. Check that MySQL is running and .env is correct.")
         return
-    if not day_types:
-        st.info("The warehouse has no sales yet. Run the Python ETL, then refresh this page.")
+    if sales.empty:
+        st.info("No sales yet. Run python -m src.main, then refresh.")
         return
 
-    st.caption(f"Synthetic sales data · {monthly[0]['sales_month']} to "
-               f"{monthly[-1]['sales_month']} · Indian rupees")
-    latest_month = monthly[-1]
-    growth = latest_month["month_over_month_growth_pct"]
-    growth_delta = f"{growth:+.2f}% vs prior month" if growth is not None else None
-    revenue = sum(row["revenue_inr"] for row in day_types)
-    orders = sum(row["orders_placed"] for row in day_types)
-    units = sum(row["units_sold"] for row in day_types)
-    metrics = st.columns(4)
-    metrics[0].metric("Total revenue", rupees(revenue))
-    metrics[1].metric("Orders", f"{orders:,}")
-    metrics[2].metric("Units sold", f"{int(units):,}")
-    metrics[3].metric("Latest month revenue", rupees(latest_month["revenue_inr"]), growth_delta)
+    months = list(pd.period_range(sales["month"].min(), sales["month"].max(), freq="M"))
+    with st.sidebar:
+        st.header("Filters")
+        start, end = st.select_slider(
+            "Months", options=months, value=(months[max(0, len(months) - 6)], months[-1]),
+            format_func=lambda m: m.strftime("%b %Y"),
+        )
+        picks = {column: st.multiselect(label, sorted(sales[column].unique()), placeholder="All")
+                 for column, label in (("region", "Region"), ("store_type", "Store type"),
+                                       ("category_name", "Category"))}
+        comparison = st.radio("Compare with", ("Previous period", "Same period last year"))
+        if st.button("Refresh data", width="stretch"):
+            load_sales.clear()
+            st.rerun()
 
-    revenue_tab, products_tab, customers_tab, demand_tab = st.tabs(
-        ["Revenue", "Top products", "Customer tiers", "Weekday vs. weekend"]
-    )
-    with revenue_tab:
-        show_revenue(monthly)
-    with products_tab:
-        show_products(products)
-    with customers_tab:
-        show_customers(customers)
-    with demand_tab:
-        show_day_types(day_types)
+    scope = sales
+    for column, chosen in picks.items():
+        if chosen:
+            scope = scope[scope[column].isin(chosen)]
+    now = scope[scope["month"].between(start, end)]
+
+    st.title("NovaMart sales")
+    st.caption(f"{start.strftime('%b %Y')} to {end.strftime('%b %Y')}. "
+               f"Data ends {sales['full_date'].max():%d %b %Y}. Synthetic demo data.")
+    if last_load:
+        st.caption(f"Warehouse last loaded {last_load:%d %b %Y, %H:%M} UTC.")
+    if now.empty:
+        st.info("No sales match these filters. Remove a filter or widen the months.")
+        return
+
+    length = (end - start).n + 1
+    offset = 12 if comparison == "Same period last year" else length
+    previous = scope[scope["month"].between(start - offset, end - offset)]
+    has_previous = start - offset >= months[0]
+    current = totals(now)
+    before = totals(previous) if has_previous else (0, 0, 0, 0)
+
+    top_region = now.groupby("region")["revenue"].sum()
+    top_category = now.groupby("category_name")["revenue"].sum()
+    if current[0] > 0:
+        st.markdown(
+            f"#### {top_region.idxmax()} brings in the most revenue "
+            f"({top_region.max() / current[0]:.0%}), and {top_category.idxmax()} "
+            f"is the leading category."
+        )
+    labels = ("Net revenue", "Orders", "Units sold", "Average order value")
+    values = (rupees(current[0]), f"{current[1]:,}", f"{current[2]:,.0f}", rupees(current[3]))
+    for box, label, value, a, b in zip(st.columns(4), labels, values, current, before):
+        box.metric(label, value, change(a, b, f"vs {comparison.lower()}"), border=True)
+
+    overview, products, customers = st.tabs(["Overview", "Products and stores", "Customers"])
+    with overview:
+        st.subheader("Revenue by month")
+        trend = (
+            now.groupby("month")["revenue"].sum()
+            .reindex(pd.period_range(start, end, freq="M"), fill_value=0)
+            .rename_axis("month").reset_index()
+        )
+        trend["month"] = trend["month"].dt.to_timestamp()
+        st.altair_chart(
+            alt.Chart(trend).mark_line(color=TEAL, strokeWidth=3, point=True).encode(
+                x=alt.X("yearmonth(month):T", title=None),
+                y=alt.Y("revenue:Q", title="Revenue (₹)"),
+                tooltip=[alt.Tooltip("yearmonth(month):T", title="Month"),
+                         alt.Tooltip("revenue:Q", title="Revenue (₹)", format=",.0f")],
+            ), width="stretch")
+        left, right = st.columns(2)
+        with left:
+            ranked_bars(now, "region", "Revenue by region")
+        with right:
+            st.subheader("Average daily orders")
+            days = pd.date_range(start.start_time, end.end_time.normalize())
+            day_counts = {"Weekday": int((days.day_of_week < 5).sum()),
+                          "Weekend": int((days.day_of_week >= 5).sum())}
+            orders = now.groupby("is_weekend")["order_id"].nunique()
+            daily = pd.DataFrame(
+                [{"day": name, "orders": orders.get(flag, 0) / day_counts[name]}
+                 for flag, name in enumerate(day_counts)])
+            st.altair_chart(
+                alt.Chart(daily).mark_bar(cornerRadiusEnd=3).encode(
+                    x=alt.X("day:N", title=None, axis=alt.Axis(labelAngle=0)),
+                    y=alt.Y("orders:Q", title="Orders per day"),
+                    color=alt.Color("day:N", legend=None,
+                                    scale=alt.Scale(range=[TEAL, MARIGOLD])),
+                    tooltip=[alt.Tooltip("orders:Q", format=".2f")],
+                ), width="stretch")
+    with products:
+        left, right = st.columns(2)
+        with left:
+            ranked_bars(now, "product_name", "Top 10 products by revenue")
+        with right:
+            ranked_bars(now, "store_name", "Top 10 stores by revenue")
+        ranked_bars(now, "category_name", "Revenue by category")
+    with customers:
+        st.caption("Tiers use lifetime spend across all sales, so filters do not change a "
+                   "customer's tier. The table lists customers who bought in this selection.")
+        lifetime = sales.groupby("customer_key")["revenue"].sum()
+        table = now.groupby(["customer_key", "customer"]).agg(
+            orders=("order_id", "nunique"), spend=("revenue", "sum")).reset_index()
+        table["tier"] = table["customer_key"].map(lifetime).map(
+            lambda v: "Gold" if v >= 40000 else "Silver" if v >= 20000 else "Bronze")
+        counts = table["tier"].value_counts()
+        for box, tier in zip(st.columns(3), ("Gold", "Silver", "Bronze")):
+            box.metric(f"{tier} customers", int(counts.get(tier, 0)), border=True)
+        st.dataframe(
+            table.sort_values("spend", ascending=False)[["customer", "tier", "orders", "spend"]],
+            hide_index=True, width="stretch",
+            column_config={"customer": "Customer ID", "tier": "Tier", "orders": "Orders",
+                           "spend": st.column_config.NumberColumn("Spend (₹)", format="%.2f")},
+        )
 
 
 if __name__ == "__main__":

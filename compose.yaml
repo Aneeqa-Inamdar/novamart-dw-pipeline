@@ -1,0 +1,31 @@
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: novamart-local-init
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./sql/01_oltp_schema.sql:/docker-entrypoint-initdb.d/01_oltp_schema.sql:ro
+      - ./sql/02_dw_schema.sql:/docker-entrypoint-initdb.d/02_dw_schema.sql:ro
+      - ./docker/demo_users.sql:/docker-entrypoint-initdb.d/03_demo_users.sql:ro
+    healthcheck:
+      test: ["CMD", "mysql", "-h127.0.0.1", "-unovamart_report", "-pnovamart-local-report", "-e", "SELECT 1 FROM novamart_dw.fact_sales LIMIT 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+  dashboard:
+    build: .
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DB_HOST: mysql
+      DB_USER: novamart_etl
+      DB_PASSWORD: novamart-local-etl
+      DASHBOARD_DB_USER: novamart_report
+      DASHBOARD_DB_PASSWORD: novamart-local-report
+    command: ["python", "-m", "scripts.run_demo"]
+    ports:
+      - "127.0.0.1:8502:8501"
+volumes:
+  mysql-data:

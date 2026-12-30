@@ -17,6 +17,20 @@ CREATE TABLE dim_date (
     UNIQUE KEY uq_dim_date_full_date (full_date)
 ) ENGINE = InnoDB;
 
+-- Current sales-line rejects. Keep IDs and reasons without customer data.
+CREATE TABLE etl_rejects (
+    source_order_item_id INT NOT NULL,
+    reason VARCHAR(255) NOT NULL,
+    rejected_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (source_order_item_id)
+) ENGINE = InnoDB;
+
+CREATE TABLE etl_run_metadata (
+    pipeline_name VARCHAR(40) NOT NULL,
+    last_success_at_utc DATETIME(6) NOT NULL,
+    PRIMARY KEY (pipeline_name)
+) ENGINE = InnoDB;
+
 -- Type 1 keeps a stable key and updates the current customer attributes.
 CREATE TABLE dim_customer (
     customer_key BIGINT NOT NULL AUTO_INCREMENT,
@@ -44,9 +58,9 @@ CREATE TABLE dim_store (
     store_key BIGINT NOT NULL AUTO_INCREMENT,
     source_store_id INT NOT NULL,
     store_name VARCHAR(120) NOT NULL,
-    city VARCHAR(100) NOT NULL,
+    city VARCHAR(100) NULL,
     region VARCHAR(10) NOT NULL,
-    manager_name VARCHAR(150) NOT NULL,
+    manager_name VARCHAR(150) NULL,
     store_type VARCHAR(20) NOT NULL,
     PRIMARY KEY (store_key),
     UNIQUE KEY uq_dim_store_source (source_store_id)

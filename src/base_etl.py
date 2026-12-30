@@ -28,7 +28,10 @@ class BaseETL(ABC):
     def run(self):
         started = perf_counter()
         source = self.extract()
+        self.extracted = len(source)
         records, cleaned = self.transform(source)
+        self.cleaned = cleaned
+        self.staged = len(records)
         result = self.load(records)
         logging.info(
             "%s extracted=%d cleaned=%d staged=%d elapsed=%.3fs",
